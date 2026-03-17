@@ -8,8 +8,17 @@ indexing:
     paper: ["papers", "publication"]
     analysis_note: ["analysis_notes", "notes"]
     documentation: ["docs", "readme", "manual"]
+    proteome: ["proteome", "fasta", "biology"]
 
 sources:
+  - name: "biology_proteome"
+    paths:
+      - "../data/biology/proteome"
+    extensions: [".fasta", ".fa", ".faa"]
+  - name: "biology_papers"
+    paths:
+      - "../data/biology/papers"
+    extensions: [".pdf", ".md", ".txt"]
   - name: "project_docs"
     paths:
       - "../README.md"

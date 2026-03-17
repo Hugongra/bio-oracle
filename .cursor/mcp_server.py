@@ -33,23 +33,43 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s", st
 logger = logging.getLogger(__name__)
 
 CURSOR_DIR = Path(__file__).parent
+REPO_ROOT = CURSOR_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 load_dotenv(CURSOR_DIR / ".env")
 
 SKILLS_DIR = CURSOR_DIR / "skills"
+
+try:
+    from skills.oracle_evolution import evaluate_pll
+except ImportError:
+    evaluate_pll = None
+
+try:
+    from skills.oracle_systems import check_homology
+except ImportError:
+    check_homology = None
+
 VECTOR_DB = CURSOR_DIR / "rag_db"
 COLLECTION_NAME = os.environ.get("RAG_COLLECTION_NAME", "rag-ai-scientist")
 
-embeddings = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/all-MiniLM-L6-v2",
-    model_kwargs={"device": "cpu"},
-    encode_kwargs={"normalize_embeddings": True},
-    show_progress=False,
-)
-vectorstore = Chroma(
-    persist_directory=str(VECTOR_DB),
-    collection_name=COLLECTION_NAME,
-    embedding_function=embeddings,
-)
+# Lazy-load RAG: only init when rag_db exists (Oracle tools work without it)
+embeddings = None
+vectorstore = None
+if VECTOR_DB.exists():
+    embeddings = HuggingFaceEmbeddings(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        model_kwargs={"device": "cpu"},
+        encode_kwargs={"normalize_embeddings": True},
+        show_progress=False,
+    )
+    vectorstore = Chroma(
+        persist_directory=str(VECTOR_DB),
+        collection_name=COLLECTION_NAME,
+        embedding_function=embeddings,
+    )
+else:
+    logger.info("rag_db not found. RAG tools disabled. Oracle tools available.")
 
 llm = None
 groq_key = os.environ.get("GROQ_API_KEY", "").strip()
@@ -122,13 +142,50 @@ async def list_tools() -> list[Tool]:
                 "required": ["skill"],
             },
         ),
+        Tool(
+            name="evaluate_evolution",
+            description=(
+                "Evaluate protein sequence naturalness via ESM2 pseudo-log-likelihood (PLL). "
+                "Returns PLL score if above threshold, or a rejection message for RLPF retry."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sequence": {"type": "string", "description": "Amino acid sequence (single-letter codes)"},
+                    "threshold": {"type": "number", "description": "Optional PLL threshold (default from PLL_THRESHOLD env)"},
+                },
+                "required": ["sequence"],
+            },
+        ),
+        Tool(
+            name="evaluate_systems",
+            description=(
+                "Check protein sequence against human proteome for auto-immunity risk. "
+                "Uses local alignment (Biopython) vs FASTA files in data/biology/proteome/. "
+                "Returns safety override if >70% identity to human protein detected."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sequence": {"type": "string", "description": "Amino acid sequence (single-letter codes)"},
+                    "identity_threshold": {"type": "number", "description": "Optional identity % threshold (default 70)"},
+                },
+                "required": ["sequence"],
+            },
+        ),
     ]
+
+
+def _rag_unavailable() -> str:
+    return "RAG not available. Build the index first: python .cursor/index_documents.py --force"
 
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     try:
         if name == "query_analysis_knowledge":
+            if vectorstore is None:
+                return [TextContent(type="text", text=_rag_unavailable())]
             query = arguments["query"]
             k = int(arguments.get("k", 5))
             docs = await asyncio.to_thread(vectorstore.similarity_search, query, k)
@@ -150,6 +207,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text=f"{response.content}\n\nSources: {', '.join(sources)}")]
 
         if name == "search_papers":
+            if vectorstore is None:
+                return [TextContent(type="text", text=_rag_unavailable())]
             topic = arguments["topic"]
             k = int(arguments.get("k", 5))
             docs = await asyncio.to_thread(
@@ -160,6 +219,8 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             return [TextContent(type="text", text=_format_extractive(docs, "Paper matches"))]
 
         if name == "retrieve_documents":
+            if vectorstore is None:
+                return [TextContent(type="text", text=_rag_unavailable())]
             query = arguments["query"]
             k = int(arguments.get("k", 5))
             docs = await asyncio.to_thread(vectorstore.similarity_search_with_score, query, k)
@@ -181,6 +242,30 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             if not skill_path.exists():
                 return [TextContent(type="text", text=f"Skill file not found: {skill_path}")]
             return [TextContent(type="text", text=skill_path.read_text(encoding="utf-8"))]
+
+        if name == "evaluate_evolution":
+            if evaluate_pll is None:
+                return [TextContent(type="text", text=json.dumps({"status": "error", "message": "Evolution Oracle not available (transformers/torch required)."}))]
+            sequence = arguments["sequence"]
+            threshold = arguments.get("threshold")
+            result = await asyncio.to_thread(evaluate_pll, sequence, threshold)
+            if isinstance(result, float):
+                text = json.dumps({"pll_score": result, "status": "accepted"})
+            else:
+                text = json.dumps({"status": "rejected", "message": result})
+            return [TextContent(type="text", text=text)]
+
+        if name == "evaluate_systems":
+            if check_homology is None:
+                return [TextContent(type="text", text=json.dumps({"status": "error", "message": "Systems Oracle not available (biopython required)."}))]
+            sequence = arguments["sequence"]
+            identity_threshold = arguments.get("identity_threshold")
+            result = await asyncio.to_thread(check_homology, sequence, None, identity_threshold, None)
+            if "Safety override" in result or "Redesign completely" in result:
+                text = json.dumps({"status": "rejected", "message": result})
+            else:
+                text = json.dumps({"status": "accepted", "message": result})
+            return [TextContent(type="text", text=text)]
 
         return [TextContent(type="text", text=f"Unknown tool: {name}")]
     except Exception as exc:

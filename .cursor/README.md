@@ -48,7 +48,4 @@ Use `.env.example` as a template:
 ## Skills
 
 - `skills/rag-setup/SKILL.md` for environment + indexing setup
-- `skills/an-pipeline-runner/` for stepwise analysis execution
-- `skills/an-validation/` for report generation/publishing
-- `skills/ap-starterkit-execution/SKILL.md` for AP starterkit workflows
 - `skills/_template/SKILL.md` for creating custom workflow skills

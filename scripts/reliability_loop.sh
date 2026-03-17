@@ -3,6 +3,7 @@ set -euo pipefail
 
 STAGES=(
   "execution"
+  "rlpf_agent_loop"
   "deterministic_validation"
   "human_reports"
   "paper_drafts"
@@ -25,6 +26,7 @@ Usage: $0 [--from stage] [--until stage] [--run-id id]
 
 Stages:
   execution
+  rlpf_agent_loop
   deterministic_validation
   human_reports
   paper_drafts
@@ -99,6 +101,16 @@ run_stage() {
       python "${REPO_ROOT}/scripts/write_observed_values.py" \
         --reference "${REPO_ROOT}/configs/reference_values_2016.yaml" \
         --output "${ARTIFACT_DIR}/observed_values.json" >>"${log_file}" 2>&1
+      python "${REPO_ROOT}/scripts/write_initial_sequence.py" \
+        --config "${REPO_ROOT}/configs/initial_sequence.yaml" \
+        --output "${ARTIFACT_DIR}/initial_sequence.txt" >>"${log_file}" 2>&1
+      ;;
+    rlpf_agent_loop)
+      python "${REPO_ROOT}/scripts/agent_loop.py" \
+        --input "${ARTIFACT_DIR}/initial_sequence.txt" \
+        --output "${ARTIFACT_DIR}/final_sequence.txt" \
+        --update-observed "${ARTIFACT_DIR}/observed_values.json" \
+        --max-attempts 10 >>"${log_file}" 2>&1
       ;;
     deterministic_validation)
       python "${REPO_ROOT}/validation/check_published_values.py" \

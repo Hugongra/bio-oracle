@@ -11,6 +11,9 @@ langchain-groq>=0.1
 langchain-openai>=0.1
 chromadb>=0.5
 sentence-transformers>=3.0
+transformers>=4.30
+torch>=2.0
+biopython>=1.83
 
 pymupdf>=1.23
 pymupdf4llm>=0.0.5

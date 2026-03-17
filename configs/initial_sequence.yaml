@@ -1,0 +1,3 @@
+# Initial candidate sequence for RLPF agent loop.
+# The agent will iterate until Oracles accept or max attempts reached.
+initial_sequence: "MQIFVKTLTGKTITLEVEPS"

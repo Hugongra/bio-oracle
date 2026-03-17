@@ -77,10 +77,9 @@ fi
 
 if [[ ! -d "${SCRIPT_DIR}/rag_db" ]]; then
   echo ""
-  echo "Error: rag_db not found at ${SCRIPT_DIR}/rag_db"
-  echo "Build it first with: python .cursor/index_documents.py --force"
+  echo "Note: rag_db not found. RAG tools (query_analysis_knowledge, search_papers, retrieve_documents) will be disabled."
+  echo "Oracle tools (evaluate_evolution) will work. To enable RAG: python .cursor/index_documents.py --force"
   echo ""
-  exit 1
 fi
 
 echo ""
