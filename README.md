@@ -2,6 +2,10 @@
 
 **BioOracle** is an open-source, agentic framework for computational biology that combines a **Reinforcement Learning from Physical Feedback (RLPF)** loop with local RAG, MCP tools, and a reproducible validation pipeline. It validates protein sequences through physics-based Oracles (evolution naturalness, homology safety) and integrates with Cursor for AI-assisted workflows.
 
+![BioOracle Pipeline](docs/biooracle-flow.gif)
+
+*Pipeline flow: execution → rlpf_agent_loop (Oracles) → validation → reports → summary*
+
 ---
 
 ## What This Project Does
